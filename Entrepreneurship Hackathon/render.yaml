@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: hype-checker
+    runtime: python
+    plan: free
+    buildCommand: "true"
+    startCommand: python3 server.py
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: SEC_USER_AGENT
+        sync: false
