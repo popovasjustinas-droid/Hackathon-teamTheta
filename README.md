@@ -1,25 +1,25 @@
 # Hackathon-teamTheta
 # Hype Checker
 
-Hackathon app · MNG304 Topic 10 · area: e.g. Working across cultures
+Hackathon app · MNG304 Topic 10 · area: Investing because TikTok said so
 
 ## Who it is for
-Who uses it, in one line
+Young people and students who invest
 
 ## The problem
-The problem, in one line, with one fact or quote
+Investment tips from social media are often false and overhyped
 
 ## What the app does
-- Main feature:
-- Second feature:
+- Main feature: helps users determine whether the excitement surrounding a stock is actually justified by evidence.
+- Second feature: explains which positive or negative developments could increase or decrease a stock’s Hype Score.
 
 ## Live link
 https://…
 
 ## Built with
-e.g. Lovable, Frankfurter API, Chart.js
+Github
 
 ## Team
-Builder · Product lead · Researcher · Tester and video lead (first names only)
+Builder: Justinas · Product lead: Benas and Vishini · Researcher: Kristina · Tester and video lead: Juozas (first names only)
 
 All data in this app is invented example data.
