@@ -340,6 +340,7 @@ h1, h2, h3, p { margin-top: 0; }
             <div class="social-stats" id="social-stats"></div>
             <div class="claims-heading"><span id="claims-label">TOP CLAIMS DRIVING THE BUZZ</span><span class="claim-count" id="claim-count">03</span></div>
             <div class="claim-list" id="claim-list"></div>
+            <div class="card-takeaway" id="social-takeaway"></div>
           </section>
 
           <section class="evidence-card financial-card" id="what-financials-show">
@@ -597,6 +598,7 @@ function showExample(ticker) {
 
   setReportMode(false);
   document.querySelector("#financial-takeaway").hidden = false;
+  document.querySelector("#social-takeaway").textContent = "";
   elements.results.hidden = false;
   elements.emptyState.hidden = true;
   document.querySelector("#company-avatar").textContent = company.name.charAt(0);
@@ -691,11 +693,22 @@ function renderLive(report) {
   setText("#verdict-summary", report.summary);
   const supported = report.verdict === "Revenue claim supported";
   const differs = report.verdict === "Revenue claim differs from filing";
-  elements.verdictCard.dataset.tone = supported ? "green" : differs ? "orange" : "blue";
-  setText("#confidence", supported || differs ? "REVENUE CHECK" : "LIMITED EVIDENCE");
+  elements.verdictCard.dataset.tone = supported || report.verdict === "Strong reported growth" ? "green"
+    : differs || report.verdict === "Weak reported growth" ? "orange" : "blue";
+  setText("#confidence", supported || differs ? "REVENUE CHECK"
+    : ["Limited signal", "Insufficient evidence", "Financials available"].includes(report.verdict) ? "LIMITED EVIDENCE"
+      : "PRELIMINARY READ");
+  setText("#verdict-basis", supported || differs
+    ? "Compared a Bluesky claim with an SEC filing"
+    : "Based on reported trends and sample coverage");
 
-  const posts = report.evidence.length ? report.evidence : (report.highlights ?? []);
+  const themes = report.themes ?? [];
+  const posts = report.evidence.length ? report.evidence : themes.length ? themes : (report.highlights ?? []);
+  setText("#claims-label", report.evidence.length ? "CLAIMS CHECKED" : themes.length ? "RECURRING TOPICS" : "FROM THE BLUESKY SAMPLE");
   setText("#claim-count", String(posts.length).padStart(2, "0"));
+  setText("#social-takeaway", themes.length
+    ? `Discussion across the sampled accounts touched on ${themes.map((theme) => theme.label.toLowerCase()).join(", ")}.`
+    : "");
   document.querySelector("#social-stats").replaceChildren(
     report.socialAvailable
       ? reportNode("div", "social-stat", reportNode("strong", "", String(report.posts)),
@@ -706,7 +719,10 @@ function renderLive(report) {
     posts.length ? posts.map((post) => {
       const link = sourceLink("View on Bluesky", post.url);
       link.className = "claim-evidence";
-      return reportNode("div", "claim-row", reportNode("p", "claim-text", post.text), link);
+      const quote = reportNode("p", "claim-text", post.text);
+      return post.label
+        ? reportNode("div", "claim-row", reportNode("strong", "", post.label), quote, link)
+        : reportNode("div", "claim-row", quote, link);
     }) : [reportNode("p", "card-intro", "No relevant public posts were available in this sample.")]
   ));
 
@@ -728,10 +744,13 @@ function renderLive(report) {
   }));
   const revenue = report.metrics.find((metric) => metric.label === "Revenue" && metric.yoy !== null);
   const financialTakeaway = document.querySelector("#financial-takeaway");
-  financialTakeaway.hidden = !revenue;
-  financialTakeaway.textContent = revenue
-    ? `Reported revenue changed ${revenue.yoy > 0 ? "+" : ""}${revenue.yoy.toFixed(1)}% year over year for the quarter ended ${revenue.end}.`
-    : "";
+  const profit = report.metrics.find((metric) => metric.label === "Net income" && metric.yoy !== null);
+  const direction = (metric) => `${metric.yoy > 0 ? "+" : ""}${metric.yoy.toFixed(1)}%`;
+  financialTakeaway.hidden = !revenue && !profit;
+  financialTakeaway.textContent = revenue && profit && revenue.end === profit.end
+    ? `Revenue was ${direction(revenue)} and net income was ${direction(profit)} year over year for the same quarter.`
+    : [revenue, profit].filter(Boolean).map((metric) =>
+        `${metric.label} was ${direction(metric)} year over year for the quarter ended ${metric.end}.`).join(" ");
 
   const stories = report.stories ?? [];
   setText("#market-intro", stories.length
@@ -742,10 +761,10 @@ function renderLive(report) {
       reportNode("div", "", reportNode("strong", "", sourceLink(story.title, story.url)),
         reportNode("p", "", story.published ? `${story.publisher} · ${story.published}` : story.publisher)))
   ));
-  setText("#market-takeaway", "");
+  setText("#market-takeaway", report.marketTakeaway ?? "");
   setText("#change-summary", supported || differs
     ? "New filings or a correction to the reported figure could change this check."
-    : "A dated claim and a comparable reported figure would make a verdict possible.");
+    : "New financial results or specific claims backed by sources could change this assessment.");
   document.querySelector("#change-list").replaceChildren();
 }
 

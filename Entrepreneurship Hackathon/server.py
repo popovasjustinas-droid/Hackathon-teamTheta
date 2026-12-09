@@ -20,6 +20,15 @@ BLUESKY = "https://api.bsky.app/xrpc/app.bsky.feed."
 NEWS_SEARCH = "https://news.google.com/rss/search"
 FINANCIAL_TERMS = re.compile(r"\b(?:earnings|revenues?|profits?|margins?|cash flow|sales|guidance|quarterly results|financial results)\b", re.I)
 STOCK_TERMS = re.compile(r"\b(?:stocks?|shares?|shareholders?|valuation|dividends?|invest(?:ors?|ing|ment)|bullish|bearish|market cap)\b", re.I)
+DISCUSSION_TOPICS = {
+    "Earnings and growth": r"\b(?:earnings|revenues?|profits?|margins?|sales|guidance)\b",
+    "Valuation and share price": r"\b(?:valuations?|overvalued|undervalued|share price|stock price|market cap|price target)\b",
+    "AI and cloud": r"\b(?:AI|artificial intelligence|cloud|data cent(?:er|re)s?)\b",
+    "Competition and regulation": r"\b(?:competition|competitors?|antitrust|regulat\w*|lawsuits?)\b",
+    "Spending and cash flow": r"\b(?:capital spending|capex|cash flow|buybacks?|dividends?|debt)\b",
+}
+DISCUSSION_TOPICS = {label: re.compile(pattern, re.I) for label, pattern in DISCUSSION_TOPICS.items()}
+
 SEC_AGENT = os.getenv("SEC_USER_AGENT", "Hype Checker local demo local-demo@example.com")
 SEC_LOCK = Lock()
 last_sec_request = 0.0
@@ -259,12 +268,72 @@ def social_sample(ticker, name):
     return ranked, list(replies.values()), successful > 0, successful < len(queries) or any(not ok for _, ok in threads)
 
 
+def discussion_themes(posts, replies):
+    """Use recurring topics across accounts to choose representative posts."""
+    sample = sorted(posts + replies, key=engagement, reverse=True)
+    matches = []
+    for label, pattern in DISCUSSION_TOPICS.items():
+        relevant = [post for post in sample if pattern.search(post["record"]["text"])]
+        authors = {post["author"]["did"] for post in relevant}
+        if len(authors) >= 2:
+            matches.append((len(authors), label, relevant))
+    used = set()
+    themes = []
+    for _, label, relevant in sorted(matches, key=lambda match: -match[0]):
+        source = next((post for post in relevant if post["uri"] not in used), None)
+        if source:
+            used.add(source["uri"])
+            themes.append({"label": label, **social_source(source)})
+        if len(themes) == 3:
+            break
+    return themes
+
+
+def market_takeaway(stories):
+    for label, pattern in DISCUSSION_TOPICS.items():
+        if sum(bool(pattern.search(story["title"])) for story in stories) >= 2:
+            return f"Several recent headlines cover {label.lower()}."
+    return ""
+
+
+def financial_outlook(metrics, posts, replies):
+    trends = {
+        item["label"]: item for item in metrics
+        if item["label"] in {"Revenue", "Net income"} and item["yoy"] is not None
+        and (datetime.now(timezone.utc).date() - datetime.fromisoformat(item["end"]).date()).days <= 180
+    }
+    if not trends:
+        return "Insufficient evidence", "Recent growth figures were unavailable for a financial comparison.", []
+
+    figures = " ".join(
+        f"{label} changed {item['yoy']:+.1f}% year over year in the quarter ended {item['end']}."
+        for label, item in trends.items()
+    )
+    authors = {post["author"]["did"] for post in posts + replies}
+    if not authors:
+        return "Financials available", f"{figures} The Bluesky sample was too sparse for a hype assessment.", []
+
+    revenue = trends.get("Revenue")
+    profit = trends.get("Net income")
+    if len(authors) >= 3 and revenue and profit and revenue["end"] == profit["end"]:
+        if revenue["yoy"] >= 5 and profit["yoy"] >= 5:
+            verdict = "Strong reported growth"
+        elif revenue["yoy"] <= -5 and profit["yoy"] <= -5:
+            verdict = "Weak reported growth"
+        else:
+            verdict = "Mixed financial picture"
+    else:
+        verdict = "Limited signal"
+    summary = f"{figures} This is a preliminary read of the sampled discussion alongside reported growth."
+    return verdict, summary, []
+
+
 def assess(metrics, posts, replies):
     revenue = next((item for item in metrics if item["label"] == "Revenue"), None)
     if not revenue or revenue["yoy"] is None or (
         datetime.now(timezone.utc).date() - datetime.fromisoformat(revenue["end"]).date()
     ).days > 120:
-        return "Insufficient evidence", "A comparable reported quarter was unavailable.", []
+        return financial_outlook(metrics, posts, replies)
 
     claims = {}
     for post in posts + replies:
@@ -276,7 +345,7 @@ def assess(metrics, posts, replies):
             change = float(amount) * (-1 if direction in {"fell", "declined", "decreased"} else 1)
             claims.setdefault(change, {}).setdefault(post["author"]["did"], post)
     if not claims:
-        return "Insufficient evidence", "No sampled post or reply stated a quarterly year-over-year revenue percentage that this check could compare with the filing.", []
+        return financial_outlook(metrics, posts, replies)
 
     claim, authors = max(claims.items(), key=lambda entry: (len(entry[1]), entry[0]))
     verdict = "Revenue claim supported" if abs(claim - revenue["yoy"]) <= 1 else "Revenue claim differs from filing"
@@ -316,9 +385,10 @@ def analyze(ticker, cache_bucket):
     if social_available:
         verdict, summary, evidence = assess(metrics, posts, replies)
     else:
-        verdict, summary, evidence = "Insufficient evidence", "Bluesky posts could not be retrieved for this check.", []
+        verdict, summary, evidence = financial_outlook(metrics, [], [])
     return {
         "ticker": ticker, "name": company["title"], "metrics": metrics,
+        "themes": discussion_themes(posts, replies), "marketTakeaway": market_takeaway(stories),
         "stories": stories, "newsAvailable": news_available,
         "secAvailable": sec_available, "socialAvailable": social_available, "partial": partial,
         "posts": len(posts), "replies": len(replies), "verdict": verdict,
