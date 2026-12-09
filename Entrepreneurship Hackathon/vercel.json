@@ -8,5 +8,11 @@
       "includeFiles": "server.py",
       "maxDuration": 90
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/analyze/:query",
+      "destination": "/api/analyze?q=:query"
+    }
+  ]
 }

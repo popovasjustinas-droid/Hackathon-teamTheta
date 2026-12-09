@@ -1,4 +1,4 @@
-"""Serve Hype Checker with live SEC EDGAR and Bluesky data."""
+"""Serve Hype Checker with filings, financial news, and Bluesky data."""
 import json
 import os
 import re
@@ -6,15 +6,20 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 PAGE = Path(__file__).with_name("index.html")
 BLUESKY = "https://api.bsky.app/xrpc/app.bsky.feed."
+NEWS_SEARCH = "https://news.google.com/rss/search"
+FINANCIAL_TERMS = re.compile(r"\b(?:earnings|revenues?|profits?|margins?|cash flow|sales|guidance|quarterly results|financial results)\b", re.I)
+STOCK_TERMS = re.compile(r"\b(?:stocks?|shares?|shareholders?|valuation|dividends?|invest(?:ors?|ing|ment)|bullish|bearish|market cap)\b", re.I)
 SEC_AGENT = os.getenv("SEC_USER_AGENT", "Hype Checker local demo local-demo@example.com")
 SEC_LOCK = Lock()
 last_sec_request = 0.0
@@ -148,32 +153,104 @@ def engagement(post):
     return sum(post.get(field, 0) for field in ("likeCount", "repostCount", "replyCount"))
 
 
-def thread_replies(post):
+def company_names(ticker, name):
+    short_name = normalize_name(name)
+    canonical_ticker = "GOOGL" if ticker == "GOOG" else ticker
+    return tuple(dict.fromkeys((short_name, *(
+        alias for alias, symbol in COMPANY_ALIASES.items() if symbol == canonical_ticker
+    ))))
+
+
+def mentions_company(text, names):
+    return any(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) for name in names if name)
+
+
+def financial_news(ticker, name):
+    names = company_names(ticker, name)
+    company_terms = "(" + " OR ".join(f'"{item}"' for item in names if item) + ")"
+    query = company_terms + " (earnings OR revenue OR profit OR guidance OR cash flow) when:30d"
+    params = urlencode({"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"})
+    request = Request(f"{NEWS_SEARCH}?{params}", headers={"User-Agent": "HypeChecker/1.0"})
     try:
-        thread = bluesky("getPostThread", uri=post["uri"], depth=1, parentHeight=0)["thread"]
-        available = [item["post"] for item in thread.get("replies", []) if "post" in item]
-        return sorted(available, key=lambda item: item.get("likeCount", 0), reverse=True)[:10], True
+        with urlopen(request, timeout=8) as response:
+            xml = response.read(1_000_001)
+        if len(xml) > 1_000_000:
+            return [], False
+        root = ElementTree.fromstring(xml)
+    except (OSError, ElementTree.ParseError):
+        return [], False
+
+    stories = []
+    publishers = set()
+    headlines = set()
+    for item in root.findall("./channel/item"):
+        title = item.findtext("title", "").strip()
+        publisher = item.findtext("source", "").strip()
+        url = item.findtext("link", "").strip()
+        headline = title.removesuffix(f" - {publisher}")
+        normalized = " ".join(re.findall(r"\w+", headline.casefold()))
+        if (not publisher or publisher.casefold() in publishers or normalized in headlines
+                or not url.startswith("https://news.google.com/")
+                or not FINANCIAL_TERMS.search(headline) or not mentions_company(headline, names)):
+            continue
+        try:
+            published = parsedate_to_datetime(item.findtext("pubDate", "")).date().isoformat()
+        except (ValueError, TypeError):
+            published = ""
+        stories.append({"title": headline, "publisher": publisher, "url": url, "published": published})
+        publishers.add(publisher.casefold())
+        headlines.add(normalized)
+        if len(stories) >= 8:
+            break
+    return stories, True
+
+
+def thread_replies(post):
+    if post.get("replyCount") == 0:
+        return [], True
+    try:
+        thread = bluesky("getPostThread", uri=post["uri"], depth=2, parentHeight=0)["thread"]
+        if "post" not in thread:
+            return [], False
+        pending = list(thread.get("replies", []))
+        available = []
+        while pending:
+            item = pending.pop()
+            if "post" in item:
+                available.append(item["post"])
+            pending.extend(item.get("replies", []))
+        return sorted(available, key=engagement, reverse=True)[:20], True
     except (OSError, ValueError, KeyError):
         return [], False
 
 
 def social_sample(ticker, name):
     since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    short_name = re.sub(r"[.,]?\s+(?:inc\.?|corp(?:oration)?\.?|ltd\.?|plc|co\.)$", "", name, flags=re.I)
+    names = company_names(ticker, name)
     posts = {}
     successful = 0
-    queries = tuple(dict.fromkeys((f"${ticker}", short_name)))
-    for query in queries:
+    symbols = ("GOOG", "GOOGL") if ticker in {"GOOG", "GOOGL"} else (ticker,)
+    queries = (*(f"${symbol}" for symbol in symbols), *names)
+    ticker_pattern = "|".join(re.escape(symbol) for symbol in symbols)
+    cashtag = re.compile(rf"\$(?:{ticker_pattern})(?![\w.-])", re.I)
+
+    def search(query):
         try:
-            response = bluesky("searchPosts", q=query, sort="top", since=since, limit=100)
+            return bluesky("searchPosts", q=query, sort="top", since=since, limit=100)
         except (OSError, ValueError):
+            return None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses = list(pool.map(search, queries))
+    for response in responses:
+        if response is None:
             continue
         successful += 1
         for post in response.get("posts", []):
-            body = post.get("record", {}).get("text", "")
-            cashtag = re.search(rf"\${re.escape(ticker)}(?![\w.-])", body, re.I)
-            name_match = re.search(rf"(?<!\w){re.escape(short_name)}(?!\w)", body, re.I)
-            if (cashtag or name_match) and not post.get("record", {}).get("reply"):
+            record = post.get("record", {})
+            body = record.get("text", "")
+            has_stock_context = FINANCIAL_TERMS.search(body) or STOCK_TERMS.search(body)
+            if not record.get("reply") and (cashtag.search(body) or has_stock_context and mentions_company(body, names)):
                 posts[post["uri"]] = post
     ranked = sorted(posts.values(), key=engagement, reverse=True)[:50]
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -208,11 +285,16 @@ def assess(metrics, posts, replies):
         f"The most repeated comparable claim put quarterly revenue growth at {claim:+g}%. "
         f"EDGAR shows {revenue['yoy']:+.1f}% year over year for the quarter ended {revenue['end']}."
     )
-    return verdict, summary, [{
+    return verdict, summary, [social_source(post) for post in evidence]
+
+
+def social_source(post):
+    return {
         "text": post["record"]["text"],
         "url": "https://bsky.app/profile/" + quote(post["author"]["did"], safe=":") + "/post/"
                + quote(post["uri"].rsplit("/", 1)[-1], safe=""),
-    } for post in evidence]
+    }
+
 
 
 @lru_cache(maxsize=128)
@@ -220,24 +302,28 @@ def analyze(ticker, cache_bucket):
     company = ticker_directory(cache_bucket // 96).get(ticker)
     if not company:
         return None
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         financial_task = pool.submit(recent_financials, company["cik_str"])
         social_task = pool.submit(social_sample, ticker, company["title"])
+        news_task = pool.submit(financial_news, ticker, company["title"])
         try:
             metrics = financial_task.result()
             sec_available = True
         except (OSError, ValueError):
             metrics, sec_available = [], False
         posts, replies, social_available, partial = social_task.result()
+        stories, news_available = news_task.result()
     if social_available:
         verdict, summary, evidence = assess(metrics, posts, replies)
     else:
         verdict, summary, evidence = "Insufficient evidence", "Bluesky posts could not be retrieved for this check.", []
     return {
         "ticker": ticker, "name": company["title"], "metrics": metrics,
+        "stories": stories, "newsAvailable": news_available,
         "secAvailable": sec_available, "socialAvailable": social_available, "partial": partial,
         "posts": len(posts), "replies": len(replies), "verdict": verdict,
         "summary": summary, "evidence": evidence,
+        "highlights": [social_source(post) for post in posts[:3]],
     }
 
 
