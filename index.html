@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f5f0" />
+    <meta
+      name="description"
+      content="Check the hype around a stock against simulated company and market evidence."
+    />
+    <title>Hype Checker — Look past the buzz</title>
+
+
+      <style>
+:root {
+  color-scheme: light;
+  --ink: #1c1d22;
+  --muted: #777a83;
+  --paper: #f7f5f0;
+  --card: #fffefa;
+  --line: #e9e6df;
+  --purple: #6254d9;
+  --purple-dark: #4a3cc0;
+  --green: #277851;
+  --green-pale: #e8f4eb;
+  --orange: #b8612b;
+  --orange-pale: #fff0e3;
+  --blue: #426d99;
+  --blue-pale: #e9f1f8;
+  --red: #bf5550;
+  font-family: Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+button, input { font: inherit; }
+a { color: inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.topbar {
+  height: 72px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: Arial, sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -1px; }
+.brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: var(--purple); color: white; font-size: 19px; letter-spacing: -2px; }
+.brand-light { color: #77747e; font-weight: 500; }
+.topbar-right { display: flex; align-items: center; gap: 24px; }
+.data-pill, .simulated-tag { display: inline-flex; align-items: center; gap: 7px; color: #666873; font-size: 10px; font-weight: 700; letter-spacing: .09em; }
+.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #eaa349; box-shadow: 0 0 0 3px #f8edda; }
+.about-link { text-decoration: none; color: #555762; font-size: 12px; font-weight: 600; }
+.about-link span { color: var(--purple); margin-left: 4px; }
+
+main { max-width: 1060px; margin: 0 auto; padding: 0 28px 60px; }
+.intro { text-align: center; padding: 60px 0 30px; }
+.eyebrow { color: #7164d4; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.eyebrow-line { display: inline-block; width: 20px; height: 1px; margin: 0 8px 3px 0; background: currentColor; }
+h1, h2, h3, p { margin-top: 0; }
+.intro h1 { margin: 16px 0 12px; font-family: Arial, sans-serif; font-size: clamp(42px, 6vw, 66px); line-height: .99; letter-spacing: -.065em; font-weight: 600; }
+.intro h1 span { color: var(--purple); }
+.intro-copy { max-width: 470px; margin: 0 auto 25px; color: #6d6d75; font-size: 14px; line-height: 1.65; }
+.search-form { display: flex; max-width: 600px; height: 62px; align-items: center; gap: 13px; margin: 0 auto; padding: 7px 8px 7px 19px; border: 1px solid #e8e4dc; border-radius: 15px; background: var(--card); box-shadow: 0 7px 24px #2920100d; text-align: left; }
+.search-icon { width: 19px; height: 19px; color: #85858b; flex: 0 0 auto; }
+.search-icon svg { width: 100%; height: 100%; }
+.search-form input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 14px; }
+.search-form input::placeholder { color: #a4a3a8; }
+.search-form:focus-within { border-color: #9c92ed; box-shadow: 0 0 0 3px #6254d91a; }
+.search-form button { align-self: stretch; padding: 0 17px; border: 0; border-radius: 10px; background: var(--purple); color: white; cursor: pointer; font-size: 12px; font-weight: 700; transition: background .2s, transform .2s; }
+.search-form button:hover { background: var(--purple-dark); transform: translateY(-1px); }
+.search-form button span { margin-left: 8px; font-size: 16px; }
+.search-hint { margin: 13px 0 10px; color: #95939a; font-size: 11px; }
+.ticker-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.ticker-chip { padding: 7px 11px; border: 1px solid #e7e4dd; border-radius: 8px; background: #fbfaf7; color: #62616a; cursor: pointer; font-size: 10px; transition: border-color .2s, background .2s, color .2s; }
+.ticker-chip:hover, .ticker-chip[aria-pressed="true"] { border-color: #c9c2f5; background: #f0edff; color: var(--purple-dark); }
+.ticker-chip strong { color: #33333a; margin-right: 4px; font-size: 10px; }
+.ticker-chip:hover strong, .ticker-chip[aria-pressed="true"] strong { color: var(--purple-dark); }
+
+.data-notice { display: flex; gap: 11px; align-items: center; margin: 18px 0 36px; padding: 11px 15px; border: 1px solid #f0e2bf; border-radius: 10px; background: #fcf7e9; color: #77705e; }
+.data-notice p { margin: 0; font-size: 10px; line-height: 1.55; }
+.data-notice strong { color: #5f5137; }
+.notice-icon { color: #c68e30; font-size: 15px; }
+
+.company-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+.company-identity { display: flex; align-items: center; gap: 12px; }
+.company-avatar { display: grid; width: 43px; height: 43px; place-items: center; border: 1px solid #e5e1d8; border-radius: 13px; background: #fffdf8; color: var(--purple); font-family: Arial, sans-serif; font-size: 18px; font-weight: 700; }
+.company-name-row { display: flex; align-items: center; gap: 8px; }
+.company-name-row h2 { margin: 0; font-family: Arial, sans-serif; font-size: 17px; letter-spacing: -.03em; }
+.ticker-badge { padding: 4px 6px; border-radius: 5px; background: #efedf8; color: #665bb0; font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.company-identity p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+.updated-label { color: #99979b; font-size: 10px; }
+.updated-label span { margin-right: 4px; }
+
+.verdict-card { --verdict-color: var(--green); --verdict-pale: var(--green-pale); display: grid; grid-template-columns: 1fr auto; gap: 14px 20px; align-items: center; padding: 23px 25px 0; border: 1px solid #e6e3dc; border-radius: 14px; background: var(--card); box-shadow: 0 3px 12px #29201007; }
+.verdict-card[data-tone="orange"] { --verdict-color: var(--orange); --verdict-pale: var(--orange-pale); }
+.verdict-card[data-tone="blue"] { --verdict-color: var(--blue); --verdict-pale: var(--blue-pale); }
+.verdict-card[data-tone="red"] { --verdict-color: var(--red); --verdict-pale: #fae9e7; }
+.verdict-label, .card-kicker { color: #929099; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.verdict-spark { color: var(--verdict-color); margin-right: 5px; }
+.verdict-title-row { display: flex; gap: 11px; align-items: center; margin: 8px 0 6px; }
+.verdict-title-row h2 { margin: 0; color: var(--verdict-color); font-family: Arial, sans-serif; font-size: 28px; letter-spacing: -.055em; }
+.confidence { padding: 5px 7px; border-radius: 5px; background: var(--verdict-pale); color: var(--verdict-color); font-size: 8px; font-weight: 700; letter-spacing: .08em; }
+.verdict-summary { max-width: 650px; margin: 0; color: #6f6f77; font-size: 12px; line-height: 1.65; }
+.verdict-score { display: grid; min-width: 94px; grid-template-columns: auto auto; column-gap: 6px; align-items: end; justify-content: end; color: var(--verdict-color); }
+.score-number { grid-column: 1; font-family: Arial, sans-serif; font-size: 31px; font-weight: 600; letter-spacing: -.06em; line-height: 1; }
+.score-number small { color: #a5a3a9; font-size: 12px; letter-spacing: 0; font-weight: 500; }
+.score-caption { grid-column: 2; grid-row: 1; align-self: end; color: #96939a; font-size: 9px; line-height: 1.2; }
+.score-track { grid-column: 1 / -1; width: 92px; height: 4px; margin-top: 8px; border-radius: 99px; background: #eeece8; overflow: hidden; }
+.score-track span { display: block; width: 76%; height: 100%; border-radius: inherit; background: var(--verdict-color); transition: width .3s; }
+.verdict-footer { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; padding: 12px 0 13px; border-top: 1px solid #f0eee9; color: #8e8d92; font-size: 10px; }
+.footer-check { display: inline-grid; width: 14px; height: 14px; place-items: center; margin-right: 4px; border-radius: 50%; background: #eaf3ea; color: #4b8d61; font-size: 9px; }
+.verdict-footer a { color: #6255c2; text-decoration: none; font-weight: 600; }
+.verdict-footer a:hover { text-decoration: underline; }
+.verdict-footer a span { margin-left: 5px; }
+
+.section-title-row { display: flex; align-items: end; justify-content: space-between; margin: 41px 0 16px; }
+.section-eyebrow { margin-bottom: 8px; }
+.section-title-row h2 { margin: 0; font-family: Arial, sans-serif; font-size: 21px; letter-spacing: -.045em; }
+.simulated-tag { margin-bottom: 4px; font-size: 8px; }
+.simulated-tag .live-dot { width: 6px; height: 6px; }
+.evidence-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; align-items: stretch; }
+.evidence-card { min-width: 0; padding: 18px 16px 15px; border: 1px solid #e9e6df; border-radius: 13px; background: var(--card); }
+.card-heading { display: flex; align-items: flex-start; gap: 10px; min-height: 60px; }
+.card-heading h3 { margin: 0 0 7px; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.08; letter-spacing: -.04em; }
+.card-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: 9px; font-family: Arial, sans-serif; font-size: 14px; font-weight: 700; }
+.conversation-icon { background: #f0edff; color: #6558cb; }
+.financial-icon { background: #e8f4eb; color: #32815a; }
+.market-icon { background: #eaf1fa; color: #4d79a5; }
+.card-kicker { font-size: 8px; }
+.social-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 14px 0 16px; }
+.social-stat { padding: 9px 10px; border-radius: 8px; background: #f8f6f2; }
+.social-stat strong { display: block; font-family: Arial, sans-serif; font-size: 16px; letter-spacing: -.04em; }
+.social-stat span { display: block; margin-top: 3px; color: #8a8890; font-size: 9px; }
+.claims-heading { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #eeece7; color: #99969d; font-size: 8px; font-weight: 700; letter-spacing: .09em; }
+.claim-count { display: grid; width: 17px; height: 17px; place-items: center; border-radius: 5px; background: #f0edff; color: #6358be; font-size: 8px; }
+.claim-list { display: grid; gap: 1px; }
+.claim-row { padding: 10px 0; border-bottom: 1px solid #f1efea; }
+.claim-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.claim-text { margin: 0 0 6px; color: #42424a; font-size: 10px; font-weight: 600; line-height: 1.45; }
+.claim-source { margin-right: 5px; color: #96939c; font-size: 8px; font-weight: 500; }
+.claim-evidence { display: inline-flex; align-items: center; gap: 4px; color: var(--green); text-decoration: none; font-size: 8px; font-weight: 700; line-height: 1.4; }
+.claim-evidence[data-tone="challenge"] { color: var(--orange); }
+.claim-evidence:hover { text-decoration: underline; }
+.claim-evidence .arrow { font-size: 11px; }
+.card-intro { min-height: 32px; margin: 12px 0 11px; color: #7d7a82; font-size: 10px; line-height: 1.55; }
+.metric-list { display: grid; gap: 0; }
+.metric-row { display: flex; justify-content: space-between; gap: 7px; align-items: center; padding: 10px 0; border-top: 1px solid #f0eee9; }
+.metric-label { color: #75737b; font-size: 10px; }
+.metric-value-wrap { display: flex; align-items: center; gap: 6px; text-align: right; }
+.metric-value { color: #303039; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.metric-trend { padding: 3px 5px; border-radius: 4px; background: #e9f4eb; color: #45835b; font-size: 8px; font-weight: 700; white-space: nowrap; }
+.metric-trend[data-tone="down"] { background: #fff0e5; color: #a96939; }
+.metric-trend[data-tone="flat"] { background: #efeff1; color: #797981; }
+.card-takeaway { margin-top: 12px; padding: 9px 10px; border-radius: 8px; background: #f1f7f1; color: #647569; font-size: 9px; line-height: 1.5; }
+.market-card .card-takeaway { background: #f0f4f9; color: #647181; }
+.market-points { display: grid; gap: 0; }
+.market-point { display: flex; gap: 9px; padding: 10px 0; border-top: 1px solid #f0eee9; }
+.market-point-icon { display: grid; width: 23px; height: 23px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: #eef3f8; color: #5a7c9f; font-size: 10px; }
+.market-point strong { display: block; margin-bottom: 3px; color: #45454d; font-size: 9px; }
+.market-point p { margin: 0; color: #85828a; font-size: 9px; line-height: 1.45; }
+
+.change-card { display: grid; grid-template-columns: auto minmax(180px, 1fr) 1.2fr; gap: 14px; align-items: start; margin-top: 14px; padding: 18px; border: 1px solid #e6e2d9; border-radius: 13px; background: #f1efe9; }
+.change-icon { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: #e4e0f6; color: #6155bc; font-size: 17px; }
+.change-copy h3 { margin: 6px 0; font-family: Arial, sans-serif; font-size: 14px; letter-spacing: -.03em; }
+.change-copy p { margin: 0; color: #818087; font-size: 9px; line-height: 1.5; }
+.change-list { display: grid; gap: 7px; }
+.change-item { display: flex; gap: 7px; align-items: flex-start; color: #65636c; font-size: 9px; line-height: 1.45; }
+.change-item::before { content: "↗"; color: #7568cf; font-weight: 700; }
+.disclaimer { display: flex; gap: 10px; align-items: center; margin-top: 21px; padding-top: 14px; border-top: 1px solid #e8e5de; color: #929097; }
+.disclaimer-mark { display: grid; width: 23px; height: 23px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: #e9e6f8; color: #6558c1; font-family: Arial, sans-serif; font-size: 13px; font-weight: 700; }
+.disclaimer p { flex: 1; margin: 0; font-size: 9px; line-height: 1.5; }
+.disclaimer a { color: #7468c8; font-size: 9px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+
+.empty-state { margin: 28px auto 55px; padding: 40px 20px; border: 1px dashed #ded9ce; border-radius: 14px; background: #fbfaf7; text-align: center; }
+.empty-icon { display: grid; width: 40px; height: 40px; margin: 0 auto 14px; place-items: center; border-radius: 50%; background: #efedf8; color: var(--purple); font-family: Arial, sans-serif; font-size: 22px; }
+.empty-state h2 { margin: 0 0 8px; font-family: Arial, sans-serif; font-size: 19px; letter-spacing: -.04em; }
+.empty-state p { max-width: 440px; margin: 0 auto 14px; color: #79777f; font-size: 12px; line-height: 1.6; }
+.text-button { padding: 0; border: 0; background: none; color: #6659c9; cursor: pointer; font-size: 11px; font-weight: 700; }
+.how-it-works { display: flex; gap: 14px; align-items: flex-start; max-width: 710px; margin: 42px auto 0; padding: 18px; border: 1px solid #e8e4dd; border-radius: 13px; background: #fcfbf8; }
+.how-icon { color: #796cd0; font-size: 18px; }
+.how-it-works h2 { margin: 6px 0; font-family: Arial, sans-serif; font-size: 15px; letter-spacing: -.03em; }
+.how-it-works p { max-width: 580px; margin: 0; color: #818087; font-size: 10px; line-height: 1.6; }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 760px) {
+  main { padding-right: 20px; padding-left: 20px; }
+  .topbar { padding-right: 20px; padding-left: 20px; }
+  .intro { padding-top: 45px; }
+  .evidence-grid { grid-template-columns: 1fr; }
+  .evidence-card { padding: 18px; }
+  .card-heading { min-height: auto; margin-bottom: 8px; }
+  .card-heading h3 br { display: none; }
+  .card-intro { min-height: 0; }
+  .change-card { grid-template-columns: auto 1fr; }
+  .change-list { grid-column: 2; }
+}
+@media (max-width: 500px) {
+  .topbar { height: 62px; }
+  .topbar-right { gap: 12px; }
+  .data-pill { font-size: 8px; }
+  .about-link { font-size: 10px; }
+  main { padding-right: 15px; padding-left: 15px; }
+  .intro { padding-top: 39px; }
+  .intro h1 { font-size: 49px; }
+  .intro-copy { max-width: 340px; font-size: 12px; }
+  .search-form { height: 56px; gap: 9px; padding-left: 13px; }
+  .search-form input { font-size: 12px; }
+  .search-form button { padding: 0 11px; font-size: 10px; }
+  .search-form button span { margin-left: 4px; }
+  .ticker-chip { padding: 6px 8px; font-size: 9px; }
+  .ticker-chip strong { font-size: 9px; }
+  .data-notice { align-items: flex-start; margin: 15px 0 28px; }
+  .data-notice p { font-size: 9px; }
+  .company-heading { align-items: flex-start; }
+  .company-avatar { width: 38px; height: 38px; }
+  .company-name-row h2 { font-size: 14px; }
+  .company-identity p { font-size: 9px; }
+  .updated-label { max-width: 94px; padding-top: 4px; text-align: right; font-size: 8px; line-height: 1.4; }
+  .verdict-card { padding: 18px 16px 0; }
+  .verdict-title-row { flex-wrap: wrap; gap: 7px; }
+  .verdict-title-row h2 { font-size: 24px; }
+  .verdict-summary { font-size: 10px; }
+  .verdict-score { min-width: 75px; }
+  .score-number { font-size: 27px; }
+  .score-track { width: 75px; }
+  .section-title-row { align-items: flex-start; gap: 10px; margin-top: 34px; }
+  .section-title-row h2 { max-width: 240px; font-size: 18px; }
+  .simulated-tag { padding-top: 3px; font-size: 7px; white-space: nowrap; }
+  .change-card { gap: 10px; padding: 14px; }
+  .change-copy h3 { font-size: 13px; }
+  .disclaimer { align-items: flex-start; }
+  .disclaimer p { font-size: 8px; }
+  .disclaimer a { font-size: 8px; }
+}
+
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Hype Checker home">
+        <span class="brand-mark" aria-hidden="true">h.</span>
+        <span>hype<span class="brand-light">checker</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="data-pill"><span class="live-dot"></span> SIMULATED DATA</span>
+        <a class="about-link" href="#how-it-works">How it works <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> LESS SCROLLING. MORE SIGNAL.</div>
+        <h1>Is the hype<br />actually <span>real?</span></h1>
+        <p class="intro-copy">
+          See what people are saying, then check it against the numbers and the bigger picture.
+        </p>
+
+        <form class="search-form" id="search-form" role="search">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.3 4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          <label class="sr-only" for="ticker-input">Search a stock ticker</label>
+          <input
+            id="ticker-input"
+            name="ticker"
+            type="search"
+            placeholder="Try a ticker, like LUMA"
+            autocomplete="off"
+            maxlength="12"
+            aria-describedby="search-hint"
+          />
+          <button type="submit">Check the hype <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="search-hint" id="search-hint">Just exploring? Pick a company to see how it works.</p>
+        <div class="ticker-list" id="ticker-list" aria-label="Try a fictional stock"></div>
+      </section>
+
+      <div class="data-notice">
+        <span class="notice-icon" aria-hidden="true">✳</span>
+        <p><strong>Demo mode:</strong> Every company and data point on this page is fictional and simulated. This is an educational example, not investing advice.</p>
+      </div>
+
+      <section class="results" id="results" aria-live="polite">
+        <div class="company-heading">
+          <div class="company-identity">
+            <div class="company-avatar" id="company-avatar">L</div>
+            <div>
+              <div class="company-name-row">
+                <h2 id="company-name">Luma Energy</h2>
+                <span class="ticker-badge" id="company-ticker">LUMA</span>
+              </div>
+              <p id="company-description">Clean energy storage · Industrial</p>
+            </div>
+          </div>
+          <div class="updated-label"><span aria-hidden="true">◷</span> Static demo profile</div>
+        </div>
+
+        <article class="verdict-card" id="verdict-card">
+          <div class="verdict-main">
+            <div class="verdict-label"><span class="verdict-spark" aria-hidden="true">✳</span> THE HYPE CHECK</div>
+            <div class="verdict-title-row">
+              <h2 id="verdict-title">Justified hype</h2>
+              <span class="confidence" id="confidence">GOOD SIGNAL</span>
+            </div>
+            <p class="verdict-summary" id="verdict-summary"></p>
+          </div>
+          <div class="verdict-score" aria-label="Evidence alignment score">
+            <div class="score-number"><span id="score">76</span><small>/100</small></div>
+            <div class="score-caption">evidence<br />alignment</div>
+            <div class="score-track"><span id="score-fill"></span></div>
+          </div>
+          <div class="verdict-footer">
+            <span><span class="footer-check" aria-hidden="true">✓</span> Based on 3 evidence areas</span>
+            <a href="#what-changes">What could change this? <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+
+        <div class="section-title-row">
+          <div>
+            <div class="eyebrow section-eyebrow"><span class="eyebrow-line"></span> THE RECEIPTS</div>
+            <h2>Three angles. One clearer picture.</h2>
+          </div>
+          <span class="simulated-tag"><span class="live-dot"></span> ALL DATA SIMULATED</span>
+        </div>
+
+        <div class="evidence-grid">
+          <section class="evidence-card conversation-card" id="what-people-say">
+            <div class="card-heading">
+              <div class="card-icon conversation-icon" aria-hidden="true">◉</div>
+              <div><h3>What people<br />are saying</h3><span class="card-kicker">THE SOCIAL PULSE</span></div>
+            </div>
+            <div class="social-stats" id="social-stats"></div>
+            <div class="claims-heading"><span>TOP CLAIMS DRIVING THE BUZZ</span><span class="claim-count" id="claim-count">03</span></div>
+            <div class="claim-list" id="claim-list"></div>
+          </section>
+
+          <section class="evidence-card financial-card" id="what-financials-show">
+            <div class="card-heading">
+              <div class="card-icon financial-icon" aria-hidden="true">$</div>
+              <div><h3>What the<br />financials show</h3><span class="card-kicker">COMPANY FUNDAMENTALS</span></div>
+            </div>
+            <p class="card-intro" id="financial-intro"></p>
+            <div class="metric-list" id="financial-metrics"></div>
+            <div class="card-takeaway" id="financial-takeaway"></div>
+          </section>
+
+          <section class="evidence-card market-card" id="whats-happening-market">
+            <div class="card-heading">
+              <div class="card-icon market-icon" aria-hidden="true">↗</div>
+              <div><h3>What’s happening<br />in the market</h3><span class="card-kicker">THE BIGGER PICTURE</span></div>
+            </div>
+            <p class="card-intro" id="market-intro"></p>
+            <div class="market-points" id="market-points"></div>
+            <div class="card-takeaway" id="market-takeaway"></div>
+          </section>
+        </div>
+
+        <section class="change-card" id="what-changes">
+          <div class="change-icon" aria-hidden="true">↻</div>
+          <div class="change-copy">
+            <span class="card-kicker">KEEP AN OPEN MIND</span>
+            <h3>What would change this verdict?</h3>
+            <p id="change-summary"></p>
+          </div>
+          <div class="change-list" id="change-list"></div>
+        </section>
+
+        <footer class="disclaimer">
+          <span class="disclaimer-mark" aria-hidden="true">h.</span>
+          <p>Hype Checker is an educational demo. All companies, claims, and financial data are fictional. Nothing here is financial advice or a recommendation to buy or sell.</p>
+          <a href="#search-form">Back to top ↑</a>
+        </footer>
+      </section>
+
+      <section class="empty-state" id="empty-state" hidden aria-live="polite">
+        <div class="empty-icon" aria-hidden="true">?</div>
+        <h2 id="empty-title">No demo data for that ticker yet</h2>
+        <p id="empty-message">Hype Checker v1 only includes 10 fictional examples. Try one of the sample tickers above to explore the demo.</p>
+        <button class="text-button" id="show-examples" type="button">Browse the examples <span aria-hidden="true">↑</span></button>
+      </section>
+
+      <section class="how-it-works" id="how-it-works">
+        <span class="how-icon" aria-hidden="true">✳</span>
+        <div>
+          <span class="card-kicker">A QUICK REALITY CHECK</span>
+          <h2>Not a crystal ball. A better question.</h2>
+          <p>We line up the loudest claims with fictional company fundamentals and market context. The verdict is a starting point for your own research—not a prediction or a recommendation.</p>
+        </div>
+      </section>
+    </main>
+      <script>
+const examples = [
+  {
+    ticker: "LUMA",
+    name: "Luma Energy",
+    sector: "Clean energy storage · Industrial",
+    verdict: "Justified hype",
+    tone: "green",
+    score: 76,
+    confidence: "GOOD SIGNAL",
+    summary: "The excitement has some real momentum behind it: sales are accelerating and the company is expanding margins. The main question is whether it can keep up as the sector gets more crowded.",
+    social: [{ value: "↑ 184%", label: "conversation this month" }, { value: "Mostly positive", label: "discussion tone" }],
+    claims: [
+      { source: "Reddit", text: "“Their battery backlog is finally turning into real revenue.”", link: "fin-revenue", label: "Revenue grew 38% year over year", tone: "support" },
+      { source: "TikTok", text: "“Luma is about to own the whole grid-storage market.”", link: "market-competition", label: "More competitors entering the space", tone: "challenge" },
+      { source: "Group chats", text: "“Margins are improving before they even scale.”", link: "fin-margin", label: "Gross margin rose to 31%", tone: "support" }
+    ],
+    financialIntro: "Growth is showing up in reported results, with one important caveat.",
+    metrics: [
+      { id: "fin-revenue", label: "Revenue growth", value: "+38% YoY", trend: "Accelerating", tone: "up" },
+      { id: "fin-margin", label: "Gross margin", value: "31%", trend: "+5 pts", tone: "up" },
+      { id: "fin-cash", label: "Cash runway", value: "18 months", trend: "Watch", tone: "down" },
+      { label: "Valuation vs peers", value: "2.4× sales", trend: "Above avg.", tone: "down" }
+    ],
+    financialTakeaway: "Promising growth, but a shorter cash runway means execution matters.",
+    marketIntro: "Tailwinds are real, but Luma isn’t the only one trying to catch them.",
+    market: [
+      { id: "market-demand", icon: "↗", title: "Storage demand is rising", text: "Grid upgrades and renewable power are driving new projects." },
+      { id: "market-competition", icon: "◎", title: "Competition is heating up", text: "Three larger rivals announced capacity expansions this year." },
+      { icon: "◷", title: "Policy remains a swing factor", text: "A proposed incentive could boost projects—or be delayed." }
+    ],
+    marketTakeaway: "A growing market helps, but it does not guarantee Luma wins.",
+    changeSummary: "Watch the next two earnings updates and any shifts in policy.",
+    changes: ["A shrinking backlog or slowing revenue would weaken the case.", "More cash raised without improving margins would add dilution risk.", "Winning a major utility contract could strengthen the growth story."]
+  },
+  {
+    ticker: "NOVA", name: "Nova Robotics", sector: "Warehouse automation · Technology", verdict: "Overhyped", tone: "orange", score: 31, confidence: "WEAK SIGNAL",
+    summary: "The viral demos look impressive, but the business hasn’t caught up to the story yet. Revenue is small, losses are widening, and the valuation assumes a lot goes right.",
+    social: [{ value: "↑ 420%", label: "conversation this month" }, { value: "Very positive", label: "discussion tone" }],
+    claims: [
+      { source: "X", text: "“Their robots are already replacing entire warehouses.”", link: "fin-revenue", label: "Revenue is still under $20M", tone: "challenge" },
+      { source: "TikTok", text: "“Big retailers are lining up to buy.”", link: "market-customers", label: "Pilot programs, not broad rollouts", tone: "challenge" },
+      { source: "Reddit", text: "“The tech is years ahead of everyone else.”", link: "market-rivals", label: "Established rivals scaling too", tone: "challenge" }
+    ],
+    financialIntro: "The current numbers are early-stage and moving in the wrong direction.",
+    metrics: [{ id: "fin-revenue", label: "Revenue growth", value: "+12% YoY", trend: "Slowing", tone: "down" }, { label: "Operating margin", value: "−48%", trend: "Widening loss", tone: "down" }, { label: "Cash runway", value: "11 months", trend: "Watch", tone: "down" }, { label: "Valuation vs peers", value: "19× sales", trend: "Very high", tone: "down" }],
+    financialTakeaway: "A premium valuation with limited sales leaves little room for a stumble.",
+    marketIntro: "The industry has potential, but customer adoption takes time.",
+    market: [{ id: "market-customers", icon: "◎", title: "Adoption is gradual", text: "Most announced deals are pilots rather than full deployments." }, { id: "market-rivals", icon: "↗", title: "Rivals are well funded", text: "Two large automation firms launched competing products." }, { icon: "◷", title: "Budgets are under pressure", text: "Some retailers are delaying large warehouse upgrades." }],
+    marketTakeaway: "A promising theme is not the same as a proven business.",
+    changeSummary: "Look for repeat customers, better margins, and a longer runway.",
+    changes: ["A multi-site customer rollout would validate demand.", "Revenue growth above 40% with stable margins could support the story.", "Another financing round without traction could add pressure."]
+  },
+  {
+    ticker: "MINT", name: "Mint Mobility", sector: "Electric vehicles · Consumer", verdict: "Overhyped", tone: "orange", score: 28, confidence: "WEAK SIGNAL",
+    summary: "Online excitement is outrunning deliveries. Sales are falling, unsold inventory is rising, and EV price competition is squeezing margins.",
+    social: [{ value: "↑ 255%", label: "conversation this month" }, { value: "Bullish", label: "discussion tone" }],
+    claims: [{ source: "X", text: "“The new model is a runaway hit.”", link: "fin-deliveries", label: "Deliveries fell 9% year over year", tone: "challenge" }, { source: "Reddit", text: "“Margins will bounce back next quarter.”", link: "fin-margin", label: "Gross margin slipped to 8%", tone: "challenge" }, { source: "TikTok", text: "“They’re about to dominate their niche.”", link: "market-price", label: "Competitors are cutting prices", tone: "challenge" }],
+    financialIntro: "Recent operating results point to a tougher stretch.",
+    metrics: [{ id: "fin-deliveries", label: "Deliveries", value: "−9% YoY", trend: "Declining", tone: "down" }, { id: "fin-margin", label: "Gross margin", value: "8%", trend: "−4 pts", tone: "down" }, { label: "Cash runway", value: "22 months", trend: "Steady", tone: "flat" }, { label: "Valuation vs peers", value: "6.1× sales", trend: "Above avg.", tone: "down" }],
+    financialTakeaway: "Liquidity is okay for now, but falling sales are the bigger concern.",
+    marketIntro: "EV demand is growing unevenly and competition is fierce.",
+    market: [{ id: "market-price", icon: "↓", title: "Price competition is rising", text: "Several brands have discounted new models to move stock." }, { icon: "↗", title: "Charging access is improving", text: "More public charging may help adoption over time." }, { icon: "◷", title: "Buyers are cautious", text: "Higher financing costs are affecting large purchases." }],
+    marketTakeaway: "A growing EV market doesn’t shield every maker from a price war.",
+    changeSummary: "The next report needs to show demand stabilizing.",
+    changes: ["Deliveries returning to growth would challenge this verdict.", "Improving margins without heavy discounting would be a positive sign.", "Continued inventory build-up would reinforce the risk."]
+  },
+  {
+    ticker: "ORBT", name: "Orbit Cloud", sector: "Cloud infrastructure · Technology", verdict: "Justified hype", tone: "green", score: 82, confidence: "GOOD SIGNAL",
+    summary: "The buzz is backed by strong recurring growth, improving margins, and steady customer demand. Its premium price still assumes it can keep executing.",
+    social: [{ value: "↑ 96%", label: "conversation this month" }, { value: "Positive", label: "discussion tone" }],
+    claims: [{ source: "Reddit", text: "“Recurring revenue keeps compounding.”", link: "fin-recurring", label: "Recurring revenue grew 44%", tone: "support" }, { source: "X", text: "“They’re finally turning a profit.”", link: "fin-profit", label: "Operating margin turned positive", tone: "support" }, { source: "Group chats", text: "“There’s no real competition.”", link: "market-rivals", label: "Large platforms offer similar tools", tone: "challenge" }],
+    financialIntro: "Growth quality is strong and profitability is improving.",
+    metrics: [{ id: "fin-recurring", label: "Recurring revenue", value: "+44% YoY", trend: "Accelerating", tone: "up" }, { id: "fin-profit", label: "Operating margin", value: "+4%", trend: "+9 pts", tone: "up" }, { label: "Net retention", value: "128%", trend: "Strong", tone: "up" }, { label: "Valuation vs peers", value: "11× sales", trend: "Premium", tone: "down" }],
+    financialTakeaway: "Good growth and improving profit, balanced by a premium valuation.",
+    marketIntro: "Cloud demand is strong, though competition is never far away.",
+    market: [{ icon: "↗", title: "Cloud budgets are growing", text: "Businesses are moving more workloads online." }, { id: "market-rivals", icon: "◎", title: "Big players are competing", text: "Major platforms bundle adjacent services." }, { icon: "◷", title: "Security matters more", text: "Trust and uptime are key to keeping enterprise clients." }],
+    marketTakeaway: "Strong demand helps—but customers have plenty of choices.",
+    changeSummary: "Track retention, margins, and whether growth stays efficient.",
+    changes: ["Net retention falling below 110% would weaken the story.", "Sustained margin gains could support the valuation.", "A price war from a larger competitor could pressure growth."]
+  },
+  {
+    ticker: "FERN", name: "Fern Foods", sector: "Plant-based food · Consumer", verdict: "Overlooked", tone: "blue", score: 68, confidence: "POTENTIAL SIGNAL",
+    summary: "The online conversation has cooled, but the company is quietly improving its costs and winning repeat orders. It still needs to prove that growth can return.",
+    social: [{ value: "↓ 34%", label: "conversation this month" }, { value: "Mixed", label: "discussion tone" }],
+    claims: [{ source: "Reddit", text: "“Plant-based food is completely over.”", link: "market-demand", label: "Category demand is uneven, not gone", tone: "challenge" }, { source: "X", text: "“Fern is getting profitable quietly.”", link: "fin-margin", label: "Losses narrowed by 60%", tone: "support" }, { source: "Group chats", text: "“Grocery shelves are filling up with Fern.”", link: "fin-orders", label: "Retail orders rose 21%", tone: "support" }],
+    financialIntro: "The company is smaller than the buzz used to suggest—but getting leaner.",
+    metrics: [{ id: "fin-orders", label: "Retail orders", value: "+21% YoY", trend: "Improving", tone: "up" }, { id: "fin-margin", label: "Net loss", value: "−60% YoY", trend: "Narrowing", tone: "up" }, { label: "Cash runway", value: "26 months", trend: "Stable", tone: "flat" }, { label: "Valuation vs peers", value: "1.2× sales", trend: "Below avg.", tone: "up" }],
+    financialTakeaway: "Lower expectations and improving costs create a more interesting setup.",
+    marketIntro: "The category is changing, not disappearing.",
+    market: [{ id: "market-demand", icon: "↔", title: "Demand varies by product", text: "Shoppers are selective and value-conscious." }, { icon: "◎", title: "Retail placement is key", text: "Reliable shelf space can help brands scale." }, { icon: "◷", title: "Input costs have eased", text: "Some ingredient costs have stabilized recently." }],
+    marketTakeaway: "A quieter sector could reward strong operators, but demand is not guaranteed.",
+    changeSummary: "Look for consistent repeat buying and a path to break-even.",
+    changes: ["Positive operating cash flow would strengthen the case.", "Falling repeat orders would challenge the recovery story.", "A larger retail partner could make growth more durable."]
+  },
+  {
+    ticker: "PICO", name: "Pico Health", sector: "Digital health · Healthcare", verdict: "Insufficient evidence", tone: "blue", score: 49, confidence: "MIXED SIGNAL",
+    summary: "The product is getting attention, but the public numbers are too early and too mixed to tell whether users or revenue will stick around.",
+    social: [{ value: "↑ 131%", label: "conversation this month" }, { value: "Mixed", label: "discussion tone" }],
+    claims: [{ source: "TikTok", text: "“Everyone is switching to Pico.”", link: "fin-users", label: "User growth is strong, retention is unclear", tone: "support" }, { source: "X", text: "“They’ve cracked the healthcare system.”", link: "market-rules", label: "Regulatory rules are still evolving", tone: "challenge" }, { source: "Reddit", text: "“This could replace clinic visits.”", link: "market-clinics", label: "Clinical use cases need validation", tone: "challenge" }],
+    financialIntro: "Early indicators look encouraging, but key proof points are missing.",
+    metrics: [{ id: "fin-users", label: "Monthly users", value: "+57% YoY", trend: "Growing", tone: "up" }, { label: "Paid conversion", value: "Not shared", trend: "Unknown", tone: "flat" }, { label: "Cash runway", value: "Not shared", trend: "Unknown", tone: "flat" }, { label: "Valuation vs peers", value: "Not enough data", trend: "Unknown", tone: "flat" }],
+    financialTakeaway: "More detail on retention, paying users, and cash is needed.",
+    marketIntro: "Digital health can grow quickly, but trust and evidence take time.",
+    market: [{ id: "market-rules", icon: "◷", title: "Rules are evolving", text: "Privacy and clinical oversight requirements may change." }, { id: "market-clinics", icon: "◎", title: "Clinician trust matters", text: "Adoption depends on evidence and provider buy-in." }, { icon: "↗", title: "Digital access is expanding", text: "More patients are comfortable with remote services." }],
+    marketTakeaway: "Potential is there; the practical hurdles remain meaningful.",
+    changeSummary: "Wait for clearer operating metrics and independent validation.",
+    changes: ["Published retention and paid conversion could clarify demand.", "Evidence from health partners would support the claims.", "Regulatory setbacks or weak engagement would raise concerns."]
+  },
+  {
+    ticker: "VOLT", name: "VoltForge", sector: "Battery materials · Materials", verdict: "Insufficient evidence", tone: "blue", score: 45, confidence: "MIXED SIGNAL",
+    summary: "A major factory announcement has sparked the buzz, but it is too soon to know if VoltForge can produce at scale or turn its plans into profitable contracts.",
+    social: [{ value: "↑ 312%", label: "conversation this month" }, { value: "Very positive", label: "discussion tone" }],
+    claims: [{ source: "TikTok", text: "“The new plant will change batteries forever.”", link: "market-factory", label: "The plant is still under construction", tone: "challenge" }, { source: "X", text: "“Automakers are already signing deals.”", link: "fin-orders", label: "Orders are non-binding letters of intent", tone: "challenge" }, { source: "Reddit", text: "“Demand for materials is guaranteed.”", link: "market-supply", label: "Supply and pricing can swing quickly", tone: "challenge" }],
+    financialIntro: "Plans are ahead of proven commercial results.",
+    metrics: [{ id: "fin-orders", label: "Commercial orders", value: "No firm deals", trend: "Early", tone: "flat" }, { label: "Operating margin", value: "−39%", trend: "Pre-scale", tone: "down" }, { label: "Cash runway", value: "15 months", trend: "Watch", tone: "down" }, { label: "Revenue growth", value: "Not meaningful", trend: "Early", tone: "flat" }],
+    financialTakeaway: "Factory progress and firm contracts matter more than announcements.",
+    marketIntro: "Battery materials could benefit from electrification, with volatile economics.",
+    market: [{ id: "market-factory", icon: "◷", title: "Capacity is not online yet", text: "The new facility is expected to take two years to ramp." }, { id: "market-supply", icon: "↕", title: "Commodity prices move", text: "Material prices can shift with supply and demand." }, { icon: "◎", title: "Customers need qualification", text: "Automakers test materials before committing at scale." }],
+    marketTakeaway: "A big addressable market is not a guaranteed sale.",
+    changeSummary: "Wait for operating production and binding customer orders.",
+    changes: ["A successful production ramp would reduce execution uncertainty.", "Firm multi-year contracts would validate customer demand.", "Rising input costs or funding needs could complicate the plan."]
+  },
+  {
+    ticker: "BLOM", name: "Bloom Bio", sector: "Biotechnology · Healthcare", verdict: "Overhyped", tone: "orange", score: 24, confidence: "WEAK SIGNAL",
+    summary: "A viral story is built around a promising early study, but it is not yet a proven treatment. The company has no product revenue and faces years of clinical and regulatory risk.",
+    social: [{ value: "↑ 366%", label: "conversation this month" }, { value: "Extremely bullish", label: "discussion tone" }],
+    claims: [{ source: "X", text: "“This treatment is already a cure.”", link: "market-trials", label: "Early study, not confirmed clinical benefit", tone: "challenge" }, { source: "TikTok", text: "“Approval is basically guaranteed.”", link: "market-approval", label: "Regulatory review is uncertain", tone: "challenge" }, { source: "Reddit", text: "“The company is undervalued before launch.”", link: "fin-revenue", label: "No product revenue yet", tone: "challenge" }],
+    financialIntro: "This is a research-stage company, not a commercial business yet.",
+    metrics: [{ id: "fin-revenue", label: "Product revenue", value: "$0", trend: "Pre-launch", tone: "flat" }, { label: "Operating margin", value: "−72%", trend: "Research spend", tone: "down" }, { label: "Cash runway", value: "14 months", trend: "Watch", tone: "down" }, { label: "Valuation vs peers", value: "Not meaningful", trend: "Pre-revenue", tone: "flat" }],
+    financialTakeaway: "Long development timelines can require additional funding.",
+    marketIntro: "Drug development is high-risk and requires careful evidence.",
+    market: [{ id: "market-trials", icon: "◎", title: "More trials are needed", text: "An early result does not establish safety or effectiveness." }, { id: "market-approval", icon: "◷", title: "Approval is not guaranteed", text: "Regulators review evidence at multiple stages." }, { icon: "↗", title: "Funding is a key risk", text: "Research companies often need repeated financing." }],
+    marketTakeaway: "The science may be interesting; the investment case is highly uncertain.",
+    changeSummary: "Clinical milestones and cash needs matter more than online excitement.",
+    changes: ["Larger, well-designed trials could strengthen the science.", "Unexpected safety issues would weaken it substantially.", "Funding without clear milestones may dilute existing holders."]
+  },
+  {
+    ticker: "WAVE", name: "Wave Social", sector: "Social platforms · Technology", verdict: "Justified hype", tone: "green", score: 73, confidence: "GOOD SIGNAL",
+    summary: "Usage is climbing and advertisers are starting to spend more. The open question is whether Wave can keep users engaged as it tries to monetize them.",
+    social: [{ value: "↑ 143%", label: "conversation this month" }, { value: "Positive", label: "discussion tone" }],
+    claims: [{ source: "TikTok", text: "“Wave is adding users faster than anyone.”", link: "fin-users", label: "Monthly active users grew 36%", tone: "support" }, { source: "X", text: "“Brands are shifting budgets to Wave.”", link: "fin-ads", label: "Ad revenue grew 41%", tone: "support" }, { source: "Reddit", text: "“The growth will last forever.”", link: "market-competition", label: "Established networks are copying features", tone: "challenge" }],
+    financialIntro: "User growth is translating into stronger advertising sales.",
+    metrics: [{ id: "fin-users", label: "Monthly active users", value: "+36% YoY", trend: "Growing", tone: "up" }, { id: "fin-ads", label: "Ad revenue", value: "+41% YoY", trend: "Accelerating", tone: "up" }, { label: "Operating margin", value: "−3%", trend: "+7 pts", tone: "up" }, { label: "Valuation vs peers", value: "8.3× sales", trend: "Premium", tone: "down" }],
+    financialTakeaway: "Strong momentum is visible, although profitability is not proven yet.",
+    marketIntro: "Advertisers follow attention, but attention can move quickly.",
+    market: [{ icon: "↗", title: "Digital ad budgets are recovering", text: "Brands are spending more on performance marketing." }, { id: "market-competition", icon: "◎", title: "Big rivals can respond", text: "Established platforms are copying popular formats." }, { icon: "◷", title: "Trust affects growth", text: "Content moderation and safety shape advertiser comfort." }],
+    marketTakeaway: "More users help, but engagement and advertiser trust need to last.",
+    changeSummary: "Watch user retention, ad efficiency, and operating costs.",
+    changes: ["Rising time spent per user would support durable engagement.", "User growth slowing while costs rise would challenge the story.", "Sustained profitability could justify more confidence."]
+  },
+  {
+    ticker: "TERRA", name: "Terra Modular", sector: "Construction technology · Industrials", verdict: "Overlooked", tone: "blue", score: 66, confidence: "POTENTIAL SIGNAL",
+    summary: "Terra is not trending, but a growing order book and stable margins suggest a potentially solid operator in a market that rarely moves at internet speed.",
+    social: [{ value: "↓ 7%", label: "conversation this month" }, { value: "Mostly neutral", label: "discussion tone" }],
+    claims: [{ source: "X", text: "“Modular construction is too niche to scale.”", link: "market-demand", label: "Public projects are exploring modular builds", tone: "challenge" }, { source: "Reddit", text: "“Terra has years of work already booked.”", link: "fin-backlog", label: "Backlog rose 32% year over year", tone: "support" }, { source: "Group chats", text: "“They’re growing without burning cash.”", link: "fin-cash", label: "Positive operating cash flow", tone: "support" }],
+    financialIntro: "A growing backlog is converting into steady sales and cash.",
+    metrics: [{ id: "fin-backlog", label: "Order backlog", value: "+32% YoY", trend: "Growing", tone: "up" }, { label: "Revenue growth", value: "+19% YoY", trend: "Steady", tone: "up" }, { id: "fin-cash", label: "Operating cash flow", value: "Positive", trend: "Improving", tone: "up" }, { label: "Valuation vs peers", value: "2.0× sales", trend: "Below avg.", tone: "up" }],
+    financialTakeaway: "The business looks steady, with backlog giving useful visibility.",
+    marketIntro: "Construction is cyclical, but labor and housing needs support interest.",
+    market: [{ id: "market-demand", icon: "↗", title: "Housing supply is a focus", text: "Some regions are testing faster building methods." }, { icon: "◎", title: "Permits take time", text: "Projects still depend on local rules and approvals." }, { icon: "◷", title: "Construction is cyclical", text: "Higher rates can delay customer decisions." }],
+    marketTakeaway: "A real niche, but timing depends on projects and financing conditions.",
+    changeSummary: "Confirm the backlog converts and margins hold.",
+    changes: ["Backlog cancellations would weaken revenue visibility.", "New regional contracts could strengthen the growth path.", "A sharp construction slowdown could delay projects."]
+  }
+];
+
+const elements = {
+  form: document.querySelector("#search-form"),
+  input: document.querySelector("#ticker-input"),
+  tickerList: document.querySelector("#ticker-list"),
+  results: document.querySelector("#results"),
+  emptyState: document.querySelector("#empty-state"),
+  verdictCard: document.querySelector("#verdict-card")
+};
+
+function addExamples() {
+  elements.tickerList.innerHTML = examples.map(({ ticker, name }) =>
+    `<button class="ticker-chip" type="button" data-ticker="${ticker}" aria-pressed="false"><strong>${ticker}</strong>${name}</button>`
+  ).join("");
+}
+
+function renderList(items, renderItem) {
+  return items.map(renderItem).join("");
+}
+
+function showExample(ticker) {
+  const company = examples.find((item) => item.ticker === ticker);
+  if (!company) {
+    showUnknown(ticker);
+    return;
+  }
+
+  elements.results.hidden = false;
+  elements.emptyState.hidden = true;
+  document.querySelector("#company-avatar").textContent = company.name.charAt(0);
+  document.querySelector("#company-name").textContent = company.name;
+  document.querySelector("#company-ticker").textContent = company.ticker;
+  document.querySelector("#company-description").textContent = company.sector;
+  document.querySelector("#verdict-title").textContent = company.verdict;
+  document.querySelector("#verdict-summary").textContent = company.summary;
+  document.querySelector("#confidence").textContent = company.confidence;
+  document.querySelector("#score").textContent = company.score;
+  document.querySelector("#score-fill").style.width = `${company.score}%`;
+  elements.verdictCard.dataset.tone = company.tone;
+
+  document.querySelector("#social-stats").innerHTML = renderList(company.social, (stat) =>
+    `<div class="social-stat"><strong>${stat.value}</strong><span>${stat.label}</span></div>`
+  );
+  document.querySelector("#claim-count").textContent = String(company.claims.length).padStart(2, "0");
+  document.querySelector("#claim-list").innerHTML = renderList(company.claims, (claim) =>
+    `<div class="claim-row"><p class="claim-text"><span class="claim-source">${claim.source}</span>${claim.text}</p><a class="claim-evidence" data-tone="${claim.tone}" href="#${claim.link}"><span class="arrow" aria-hidden="true">↳</span>${claim.label}</a></div>`
+  );
+  document.querySelector("#financial-intro").textContent = company.financialIntro;
+  document.querySelector("#financial-metrics").innerHTML = renderList(company.metrics, (metric) =>
+    `<div class="metric-row" ${metric.id ? `id="${metric.id}"` : ""}><span class="metric-label">${metric.label}</span><span class="metric-value-wrap"><strong class="metric-value">${metric.value}</strong><span class="metric-trend" data-tone="${metric.tone}">${metric.trend}</span></span></div>`
+  );
+  document.querySelector("#financial-takeaway").textContent = company.financialTakeaway;
+  document.querySelector("#market-intro").textContent = company.marketIntro;
+  document.querySelector("#market-points").innerHTML = renderList(company.market, (point) =>
+    `<div class="market-point" ${point.id ? `id="${point.id}"` : ""}><span class="market-point-icon" aria-hidden="true">${point.icon}</span><div><strong>${point.title}</strong><p>${point.text}</p></div></div>`
+  );
+  document.querySelector("#market-takeaway").textContent = company.marketTakeaway;
+  document.querySelector("#change-summary").textContent = company.changeSummary;
+  document.querySelector("#change-list").innerHTML = renderList(company.changes, (change) =>
+    `<div class="change-item">${change}</div>`
+  );
+  elements.tickerList.querySelectorAll(".ticker-chip").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.ticker === ticker));
+  });
+  elements.input.value = ticker;
+}
+
+function showUnknown(ticker) {
+  elements.results.hidden = true;
+  elements.emptyState.hidden = false;
+  const title = document.querySelector("#empty-title");
+  const message = document.querySelector("#empty-message");
+  title.textContent = ticker ? `No demo data for ${ticker}` : "Enter a ticker to get started";
+  message.textContent = ticker
+    ? "Hype Checker v1 only includes 10 fictional examples. Try one of the sample tickers above to explore the demo."
+    : "Enter one of the 10 fictional demo tickers above to compare social claims with company and market evidence.";
+  elements.tickerList.querySelectorAll(".ticker-chip").forEach((button) => {
+    button.setAttribute("aria-pressed", "false");
+  });
+}
+
+elements.form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const ticker = elements.input.value.trim().replace(/^\$/, "").toUpperCase();
+  if (!ticker) {
+    elements.input.focus();
+    showUnknown("");
+    return;
+  }
+  showExample(ticker);
+});
+
+elements.tickerList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-ticker]");
+  if (button) showExample(button.dataset.ticker);
+});
+
+document.querySelector("#show-examples").addEventListener("click", () => {
+  document.querySelector("#ticker-list").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+addExamples();
+showExample("LUMA");
+
+    </script>
+  </body>
+</html>
