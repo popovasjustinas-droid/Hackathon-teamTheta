@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f7f5f0" />
     <meta
       name="description"
-      content="Check the hype around a stock against simulated company and market evidence."
+      content="Check the hype around a stock against company filings and public discussion."
     />
     <title>Hype Checker — Look past the buzz</title>
 
@@ -271,18 +271,18 @@ h1, h2, h3, p { margin-top: 0; }
             id="ticker-input"
             name="ticker"
             type="search"
-            placeholder="Try a ticker, like LUMA"
+            placeholder="Enter a ticker, like AAPL"
             autocomplete="off"
             maxlength="12"
             aria-describedby="search-hint"
           />
           <button type="submit">Check the hype <span aria-hidden="true">→</span></button>
         </form>
-        <p class="search-hint" id="search-hint">Just exploring? Pick a company to see how it works.</p>
+        <p class="search-hint" id="search-hint">Search a real stock or choose a fictional demo below.</p>
         <div class="ticker-list" id="ticker-list" aria-label="Try a fictional stock"></div>
       </section>
 
-      <div class="data-notice">
+      <div class="data-notice" id="demo-notice">
         <span class="notice-icon" aria-hidden="true">✳</span>
         <p><strong>Demo mode:</strong> Every company and data point on this page is fictional and simulated. This is an educational example, not investing advice.</p>
       </div>
@@ -379,10 +379,22 @@ h1, h2, h3, p { margin-top: 0; }
         </footer>
       </section>
 
+      <section class="results" id="live-results" hidden aria-live="polite">
+        <div class="company-heading">
+          <div class="company-name-row"><h2 id="live-name"></h2><span class="ticker-badge" id="live-ticker"></span></div>
+        </div>
+        <div class="data-notice">
+          <div><strong id="live-verdict"></strong><p id="live-summary"></p><p id="live-coverage"></p></div>
+        </div>
+        <div class="company-name-row"><h2>Reported financials</h2></div>
+        <div id="live-financials"></div>
+        <ul id="live-evidence" hidden></ul>
+      </section>
+
       <section class="empty-state" id="empty-state" hidden aria-live="polite">
         <div class="empty-icon" aria-hidden="true">?</div>
-        <h2 id="empty-title">No demo data for that ticker yet</h2>
-        <p id="empty-message">Hype Checker v1 only includes 10 fictional examples. Try one of the sample tickers above to explore the demo.</p>
+        <h2 id="empty-title">Enter a stock ticker</h2>
+        <p id="empty-message">Enter a real stock ticker or choose a fictional demo.</p>
         <button class="text-button" id="show-examples" type="button">Browse the examples <span aria-hidden="true">↑</span></button>
       </section>
 
@@ -391,7 +403,7 @@ h1, h2, h3, p { margin-top: 0; }
         <div>
           <span class="card-kicker">A QUICK REALITY CHECK</span>
           <h2>Not a crystal ball. A better question.</h2>
-          <p>We line up the loudest claims with fictional company fundamentals and market context. The verdict is a starting point for your own research—not a prediction or a recommendation.</p>
+          <p>We line up the loudest claims with company filings and market context. The verdict is a starting point for your own research—not a prediction or a recommendation.</p>
         </div>
       </section>
     </main>
@@ -562,7 +574,11 @@ const examples = [
   }
 ];
 
+let activeSearch;
+
 const elements = {
+  liveResults: document.querySelector("#live-results"),
+  demoNotice: document.querySelector("#demo-notice"),
   form: document.querySelector("#search-form"),
   input: document.querySelector("#ticker-input"),
   tickerList: document.querySelector("#ticker-list"),
@@ -582,9 +598,12 @@ function renderList(items, renderItem) {
 }
 
 function showExample(ticker) {
+  activeSearch?.abort();
+  elements.liveResults.hidden = true;
+  elements.demoNotice.hidden = false;
   const company = examples.find((item) => item.ticker === ticker);
   if (!company) {
-    showUnknown(ticker);
+    showStatus("Demo unavailable", "Choose another fictional example.");
     return;
   }
 
@@ -628,29 +647,92 @@ function showExample(ticker) {
   elements.input.value = ticker;
 }
 
-function showUnknown(ticker) {
+function showStatus(title, message) {
   elements.results.hidden = true;
+  elements.liveResults.hidden = true;
+  elements.demoNotice.hidden = true;
   elements.emptyState.hidden = false;
-  const title = document.querySelector("#empty-title");
-  const message = document.querySelector("#empty-message");
-  title.textContent = ticker ? `No demo data for ${ticker}` : "Enter a ticker to get started";
-  message.textContent = ticker
-    ? "Hype Checker v1 only includes 10 fictional examples. Try one of the sample tickers above to explore the demo."
-    : "Enter one of the 10 fictional demo tickers above to compare social claims with company and market evidence.";
+  document.querySelector("#empty-title").textContent = title;
+  document.querySelector("#empty-message").textContent = message;
   elements.tickerList.querySelectorAll(".ticker-chip").forEach((button) => {
     button.setAttribute("aria-pressed", "false");
   });
 }
 
-elements.form.addEventListener("submit", (event) => {
+function sourceLink(text, url) {
+  const link = document.createElement("a");
+  link.textContent = text;
+  if (url.startsWith("https://www.sec.gov/") || url.startsWith("https://bsky.app/")) {
+    link.href = url;
+  }
+  return link;
+}
+
+function renderLive(report) {
+  elements.emptyState.hidden = true;
+  elements.liveResults.hidden = false;
+  document.querySelector("#live-name").textContent = report.name;
+  document.querySelector("#live-ticker").textContent = report.ticker;
+  document.querySelector("#live-verdict").textContent = report.verdict;
+  document.querySelector("#live-summary").textContent = report.summary;
+  document.querySelector("#live-coverage").textContent = report.socialAvailable
+    ? `Reviewed ${report.posts} Bluesky posts and ${report.replies} replies from threads found in a 7-day search.${report.partial ? " Some searches or threads could not be loaded." : ""}`
+    : "Bluesky search was unavailable.";
+  const financials = document.querySelector("#live-financials");
+  financials.replaceChildren();
+  if (!report.metrics.length) {
+    financials.textContent = report.secAvailable
+      ? "No current comparable financial figures were found in EDGAR."
+      : "SEC financial data was temporarily unavailable.";
+  }
+  for (const metric of report.metrics) {
+    const row = document.createElement("div");
+    row.className = "metric-row";
+    const value = new Intl.NumberFormat("en", {
+      style: "currency", currency: metric.currency, currencyDisplay: "code",
+      notation: "compact", maximumFractionDigits: 2
+    }).format(metric.value);
+    const change = metric.yoy === null ? "" : ` · ${metric.yoy.toFixed(1)}% year over year`;
+    const period = metric.label === "Cash and equivalents" ? "as of" : "quarter ended";
+    row.append(`${metric.label} · ${value}${change} · ${period} ${metric.end} · `, sourceLink("SEC filing", metric.source));
+    financials.append(row);
+  }
+  const evidence = document.querySelector("#live-evidence");
+  evidence.replaceChildren();
+  evidence.hidden = !report.evidence.length;
+  for (const post of report.evidence) {
+    const item = document.createElement("li");
+    item.append(sourceLink(post.text, post.url));
+    evidence.append(item);
+  }
+}
+
+elements.form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  activeSearch?.abort();
   const ticker = elements.input.value.trim().replace(/^\$/, "").toUpperCase();
-  if (!ticker) {
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(ticker)) {
     elements.input.focus();
-    showUnknown("");
+    showStatus("Enter a stock ticker", "Try AAPL or choose a fictional demo.");
     return;
   }
-  showExample(ticker);
+  const search = new AbortController();
+  activeSearch = search;
+  showStatus(`Looking up ${ticker}`, "Loading SEC filings and Bluesky posts.");
+  try {
+    const response = await fetch(`/api/analyze/${encodeURIComponent(ticker)}`, { signal: search.signal });
+    const report = await response.json();
+    if (search.signal.aborted) return;
+    if (!response.ok) {
+      showStatus(`Could not analyze ${ticker}`, report.error);
+      return;
+    }
+    renderLive(report);
+  } catch {
+    if (!search.signal.aborted) {
+      showStatus("Live lookup unavailable", "Open Hype Checker through its local server to search real stocks, or choose a demo below.");
+    }
+  }
 });
 
 elements.tickerList.addEventListener("click", (event) => {
@@ -664,6 +746,7 @@ document.querySelector("#show-examples").addEventListener("click", () => {
 
 addExamples();
 showExample("LUMA");
+elements.input.value = "";
 
     </script>
   </body>
