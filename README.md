@@ -4,22 +4,22 @@
 Hackathon app · MNG304 Topic 10 · area: Investing because TikTok said so
 
 ## Who it is for
-Young people and students who invest
+Investors who wish to analyze whether a particular stock is under hyped/overhyped by social media
 
 ## The problem
-Investment tips from social media are often false and overhyped
+Investment tips and ideas from social media are often false and overhyped
 
 ## What the app does
 - Main feature: helps users determine whether the excitement surrounding a stock is actually justified by evidence.
-- Second feature: explains which positive or negative developments could increase or decrease a stock’s Hype Score.
+- Second feature: it can act as a news source, showing recent relevant news and social media posts.
 
 ## Live link
-https://…
+https://https://hackathonteammtheta.vercel.app
 
 ## Built with
-Github
+Visual studio code + Codex
 
 ## Team
 Builder: Justinas · Product lead: Benas and Vishini · Researcher: Kristina · Tester and video lead: Juozas (first names only)
 
-All data in this app is invented example data.
+Some data is invented for demo purposes, while real data is extracted from free sources.
