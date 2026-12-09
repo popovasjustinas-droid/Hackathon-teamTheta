@@ -83,6 +83,7 @@ h1, h2, h3, p { margin-top: 0; }
 .ticker-chip:hover strong, .ticker-chip[aria-pressed="true"] strong { color: var(--purple-dark); }
 
 .data-notice { display: flex; gap: 11px; align-items: center; margin: 18px 0 36px; padding: 11px 15px; border: 1px solid #f0e2bf; border-radius: 10px; background: #fcf7e9; color: #77705e; }
+.card-takeaway:empty { display: none; }
 .data-notice p { margin: 0; font-size: 10px; line-height: 1.55; }
 .data-notice strong { color: #5f5137; }
 .notice-icon { color: #c68e30; font-size: 15px; }
@@ -266,14 +267,14 @@ h1, h2, h3, p { margin-top: 0; }
           <span class="search-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.3 4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </span>
-          <label class="sr-only" for="ticker-input">Search a stock ticker</label>
+          <label class="sr-only" for="ticker-input">Search by company name or stock ticker</label>
           <input
             id="ticker-input"
             name="ticker"
             type="search"
-            placeholder="Enter a ticker, like AAPL"
+            placeholder="Enter a company name or ticker"
             autocomplete="off"
-            maxlength="12"
+            maxlength="80"
             aria-describedby="search-hint"
           />
           <button type="submit">Check the hype <span aria-hidden="true">→</span></button>
@@ -299,7 +300,7 @@ h1, h2, h3, p { margin-top: 0; }
               <p id="company-description">Clean energy storage · Industrial</p>
             </div>
           </div>
-          <div class="updated-label"><span aria-hidden="true">◷</span> Static demo profile</div>
+          <div class="updated-label" id="profile-label">Static demo profile</div>
         </div>
 
         <article class="verdict-card" id="verdict-card">
@@ -317,7 +318,7 @@ h1, h2, h3, p { margin-top: 0; }
             <div class="score-track"><span id="score-fill"></span></div>
           </div>
           <div class="verdict-footer">
-            <span><span class="footer-check" aria-hidden="true">✓</span> Based on 3 evidence areas</span>
+            <span><span class="footer-check" aria-hidden="true">✓</span> <span id="verdict-basis">Based on 3 evidence areas</span></span>
             <a href="#what-changes">What could change this? <span aria-hidden="true">↓</span></a>
           </div>
         </article>
@@ -327,7 +328,7 @@ h1, h2, h3, p { margin-top: 0; }
             <div class="eyebrow section-eyebrow"><span class="eyebrow-line"></span> THE RECEIPTS</div>
             <h2>Three angles. One clearer picture.</h2>
           </div>
-          <span class="simulated-tag"><span class="live-dot"></span> ALL DATA SIMULATED</span>
+          <span class="simulated-tag"><span class="live-dot"></span> <span id="data-label">ALL DATA SIMULATED</span></span>
         </div>
 
         <div class="evidence-grid">
@@ -337,8 +338,9 @@ h1, h2, h3, p { margin-top: 0; }
               <div><h3>What people<br />are saying</h3><span class="card-kicker">THE SOCIAL PULSE</span></div>
             </div>
             <div class="social-stats" id="social-stats"></div>
-            <div class="claims-heading"><span>TOP CLAIMS DRIVING THE BUZZ</span><span class="claim-count" id="claim-count">03</span></div>
+            <div class="claims-heading"><span id="claims-label">TOP CLAIMS DRIVING THE BUZZ</span><span class="claim-count" id="claim-count">03</span></div>
             <div class="claim-list" id="claim-list"></div>
+            <div class="card-takeaway" id="social-takeaway"></div>
           </section>
 
           <section class="evidence-card financial-card" id="what-financials-show">
@@ -374,27 +376,16 @@ h1, h2, h3, p { margin-top: 0; }
 
         <footer class="disclaimer">
           <span class="disclaimer-mark" aria-hidden="true">h.</span>
-          <p>Hype Checker is an educational demo. All companies, claims, and financial data are fictional. Nothing here is financial advice or a recommendation to buy or sell.</p>
+          <p id="report-disclaimer">Hype Checker is an educational demo. All companies, claims, and financial data are fictional. Nothing here is financial advice or a recommendation to buy or sell.</p>
           <a href="#search-form">Back to top ↑</a>
         </footer>
       </section>
 
-      <section class="results" id="live-results" hidden aria-live="polite">
-        <div class="company-heading">
-          <div class="company-name-row"><h2 id="live-name"></h2><span class="ticker-badge" id="live-ticker"></span></div>
-        </div>
-        <div class="data-notice">
-          <div><strong id="live-verdict"></strong><p id="live-summary"></p><p id="live-coverage"></p></div>
-        </div>
-        <div class="company-name-row"><h2>Reported financials</h2></div>
-        <div id="live-financials"></div>
-        <ul id="live-evidence" hidden></ul>
-      </section>
-
       <section class="empty-state" id="empty-state" hidden aria-live="polite">
         <div class="empty-icon" aria-hidden="true">?</div>
-        <h2 id="empty-title">Enter a stock ticker</h2>
-        <p id="empty-message">Enter a real stock ticker or choose a fictional demo.</p>
+        <h2 id="empty-title">Enter a company name or ticker</h2>
+        <p id="empty-message">Enter a company name or ticker, or choose a fictional demo.</p>
+        <div class="ticker-list" id="company-choices"></div>
         <button class="text-button" id="show-examples" type="button">Browse the examples <span aria-hidden="true">↑</span></button>
       </section>
 
@@ -577,7 +568,6 @@ const examples = [
 let activeSearch;
 
 const elements = {
-  liveResults: document.querySelector("#live-results"),
   demoNotice: document.querySelector("#demo-notice"),
   form: document.querySelector("#search-form"),
   input: document.querySelector("#ticker-input"),
@@ -599,7 +589,6 @@ function renderList(items, renderItem) {
 
 function showExample(ticker) {
   activeSearch?.abort();
-  elements.liveResults.hidden = true;
   elements.demoNotice.hidden = false;
   const company = examples.find((item) => item.ticker === ticker);
   if (!company) {
@@ -607,6 +596,9 @@ function showExample(ticker) {
     return;
   }
 
+  setReportMode(false);
+  document.querySelector("#financial-takeaway").hidden = false;
+  document.querySelector("#social-takeaway").textContent = "";
   elements.results.hidden = false;
   elements.emptyState.hidden = true;
   document.querySelector("#company-avatar").textContent = company.name.charAt(0);
@@ -649,11 +641,11 @@ function showExample(ticker) {
 
 function showStatus(title, message) {
   elements.results.hidden = true;
-  elements.liveResults.hidden = true;
   elements.demoNotice.hidden = true;
   elements.emptyState.hidden = false;
   document.querySelector("#empty-title").textContent = title;
   document.querySelector("#empty-message").textContent = message;
+  document.querySelector("#company-choices").replaceChildren();
   elements.tickerList.querySelectorAll(".ticker-chip").forEach((button) => {
     button.setAttribute("aria-pressed", "false");
   });
@@ -662,75 +654,159 @@ function showStatus(title, message) {
 function sourceLink(text, url) {
   const link = document.createElement("a");
   link.textContent = text;
-  if (url.startsWith("https://www.sec.gov/") || url.startsWith("https://bsky.app/")) {
+  if (url.startsWith("https://www.sec.gov/") || url.startsWith("https://bsky.app/") || url.startsWith("https://news.google.com/")) {
     link.href = url;
   }
   return link;
 }
 
+function setReportMode(live) {
+  document.querySelector(".verdict-score").hidden = live;
+  document.querySelector("#profile-label").textContent = live ? "Live company profile" : "Static demo profile";
+  document.querySelector("#data-label").textContent = live ? "LIVE SOURCES" : "ALL DATA SIMULATED";
+  document.querySelector("#verdict-basis").textContent = live ? "Social claims checked against filings" : "Based on 3 evidence areas";
+  document.querySelector("#claims-label").textContent = live ? "FROM THE BLUESKY SAMPLE" : "TOP CLAIMS DRIVING THE BUZZ";
+  document.querySelector("#report-disclaimer").textContent = live
+    ? "For education and research. Nothing here is financial advice or a recommendation to buy or sell."
+    : "Hype Checker is an educational demo. All companies, claims, and financial data are fictional. Nothing here is financial advice or a recommendation to buy or sell.";
+}
+
+function reportNode(tag, className, ...children) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...children);
+  return node;
+}
+
 function renderLive(report) {
+  setReportMode(true);
   elements.emptyState.hidden = true;
-  elements.liveResults.hidden = false;
-  document.querySelector("#live-name").textContent = report.name;
-  document.querySelector("#live-ticker").textContent = report.ticker;
-  document.querySelector("#live-verdict").textContent = report.verdict;
-  document.querySelector("#live-summary").textContent = report.summary;
-  document.querySelector("#live-coverage").textContent = report.socialAvailable
-    ? `Reviewed ${report.posts} Bluesky posts and ${report.replies} replies from threads found in a 7-day search.${report.partial ? " Some searches or threads could not be loaded." : ""}`
-    : "Bluesky search was unavailable.";
-  const financials = document.querySelector("#live-financials");
-  financials.replaceChildren();
-  if (!report.metrics.length) {
-    financials.textContent = report.secAvailable
-      ? "No current comparable financial figures were found in EDGAR."
-      : "SEC financial data was temporarily unavailable.";
-  }
-  for (const metric of report.metrics) {
-    const row = document.createElement("div");
-    row.className = "metric-row";
+  elements.results.hidden = false;
+  const setText = (selector, value) => {
+    document.querySelector(selector).textContent = value;
+  };
+  setText("#company-avatar", report.name.charAt(0));
+  setText("#company-name", report.name);
+  setText("#company-ticker", report.ticker);
+  setText("#company-description", "Public company · Filings, financial news and Bluesky");
+  setText("#verdict-title", report.verdict);
+  setText("#verdict-summary", report.summary);
+  const supported = report.verdict === "Revenue claim supported";
+  const differs = report.verdict === "Revenue claim differs from filing";
+  elements.verdictCard.dataset.tone = supported || report.verdict === "Strong reported growth" ? "green"
+    : differs || report.verdict === "Weak reported growth" ? "orange" : "blue";
+  setText("#confidence", supported || differs ? "REVENUE CHECK"
+    : ["Limited signal", "Insufficient evidence", "Financials available"].includes(report.verdict) ? "LIMITED EVIDENCE"
+      : "PRELIMINARY READ");
+  setText("#verdict-basis", supported || differs
+    ? "Compared a Bluesky claim with an SEC filing"
+    : "Based on reported trends and sample coverage");
+
+  const themes = report.themes ?? [];
+  const posts = report.evidence.length ? report.evidence : themes.length ? themes : (report.highlights ?? []);
+  setText("#claims-label", report.evidence.length ? "CLAIMS CHECKED" : themes.length ? "RECURRING TOPICS" : "FROM THE BLUESKY SAMPLE");
+  setText("#claim-count", String(posts.length).padStart(2, "0"));
+  setText("#social-takeaway", themes.length
+    ? `Discussion across the sampled accounts touched on ${themes.map((theme) => theme.label.toLowerCase()).join(", ")}.`
+    : "");
+  document.querySelector("#social-stats").replaceChildren(
+    report.socialAvailable
+      ? reportNode("div", "social-stat", reportNode("strong", "", String(report.posts)),
+          reportNode("span", "", report.partial ? "Posts sampled · some threads unavailable" : "High-engagement posts sampled · 7 days"))
+      : reportNode("p", "card-intro", "Bluesky search was unavailable.")
+  );
+  document.querySelector("#claim-list").replaceChildren(...(
+    posts.length ? posts.map((post) => {
+      const link = sourceLink("View on Bluesky", post.url);
+      link.className = "claim-evidence";
+      const quote = reportNode("p", "claim-text", post.text);
+      return post.label
+        ? reportNode("div", "claim-row", reportNode("strong", "", post.label), quote, link)
+        : reportNode("div", "claim-row", quote, link);
+    }) : [reportNode("p", "card-intro", "No relevant public posts were available in this sample.")]
+  ));
+
+  setText("#financial-intro", report.metrics.length ? "Figures from the company’s SEC filings." : report.secAvailable
+    ? "No comparable financial figures were found in EDGAR."
+    : "SEC financial data was temporarily unavailable.");
+  document.querySelector("#financial-metrics").replaceChildren(...report.metrics.map((metric) => {
     const value = new Intl.NumberFormat("en", {
       style: "currency", currency: metric.currency, currencyDisplay: "code",
       notation: "compact", maximumFractionDigits: 2
     }).format(metric.value);
-    const change = metric.yoy === null ? "" : ` · ${metric.yoy.toFixed(1)}% year over year`;
     const period = metric.label === "Cash and equivalents" ? "as of" : "quarter ended";
-    row.append(`${metric.label} · ${value}${change} · ${period} ${metric.end} · `, sourceLink("SEC filing", metric.source));
-    financials.append(row);
-  }
-  const evidence = document.querySelector("#live-evidence");
-  evidence.replaceChildren();
-  evidence.hidden = !report.evidence.length;
-  for (const post of report.evidence) {
-    const item = document.createElement("li");
-    item.append(sourceLink(post.text, post.url));
-    evidence.append(item);
-  }
+    const source = sourceLink(`${period} ${metric.end}`, metric.source);
+    const change = metric.yoy === null ? "" : `${metric.yoy > 0 ? "+" : ""}${metric.yoy.toFixed(1)}% YoY`;
+    const label = reportNode("span", "metric-label", metric.label, " · ", source);
+    const figures = reportNode("span", "metric-value-wrap",
+      reportNode("strong", "metric-value", value), reportNode("span", "metric-trend", change));
+    return reportNode("div", "metric-row", label, figures);
+  }));
+  const revenue = report.metrics.find((metric) => metric.label === "Revenue" && metric.yoy !== null);
+  const financialTakeaway = document.querySelector("#financial-takeaway");
+  const profit = report.metrics.find((metric) => metric.label === "Net income" && metric.yoy !== null);
+  const direction = (metric) => `${metric.yoy > 0 ? "+" : ""}${metric.yoy.toFixed(1)}%`;
+  financialTakeaway.hidden = !revenue && !profit;
+  financialTakeaway.textContent = revenue && profit && revenue.end === profit.end
+    ? `Revenue was ${direction(revenue)} and net income was ${direction(profit)} year over year for the same quarter.`
+    : [revenue, profit].filter(Boolean).map((metric) =>
+        `${metric.label} was ${direction(metric)} year over year for the quarter ended ${metric.end}.`).join(" ");
+
+  const stories = report.stories ?? [];
+  setText("#market-intro", stories.length
+    ? "Recent financial reporting from multiple publishers."
+    : report.newsAvailable ? "No related financial headlines were found in the last 30 days." : "Financial news was temporarily unavailable.");
+  document.querySelector("#market-points").replaceChildren(...stories.map((story) =>
+    reportNode("div", "market-point", reportNode("span", "market-point-icon", "↗"),
+      reportNode("div", "", reportNode("strong", "", sourceLink(story.title, story.url)),
+        reportNode("p", "", story.published ? `${story.publisher} · ${story.published}` : story.publisher)))
+  ));
+  setText("#market-takeaway", report.marketTakeaway ?? "");
+  setText("#change-summary", supported || differs
+    ? "New filings or a correction to the reported figure could change this check."
+    : "New financial results or specific claims backed by sources could change this assessment.");
+  document.querySelector("#change-list").replaceChildren();
 }
 
 elements.form.addEventListener("submit", async (event) => {
   event.preventDefault();
   activeSearch?.abort();
-  const ticker = elements.input.value.trim().replace(/^\$/, "").toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(ticker)) {
+  const query = elements.input.value.trim().replace(/^\$/, "").trim();
+  if (!query) {
     elements.input.focus();
-    showStatus("Enter a stock ticker", "Try AAPL or choose a fictional demo.");
+    showStatus("Enter a company name or ticker", "Try AAPL or choose a fictional demo.");
     return;
   }
   const search = new AbortController();
   activeSearch = search;
-  showStatus(`Looking up ${ticker}`, "Loading SEC filings and Bluesky posts.");
+  showStatus(`Looking up ${query}`, "Loading financial reports, news, and Bluesky posts.");
   try {
-    const response = await fetch(`/api/analyze/${encodeURIComponent(ticker)}`, { signal: search.signal });
+    const response = await fetch(`/api/analyze?q=${encodeURIComponent(query)}`, { signal: search.signal });
     const report = await response.json();
     if (search.signal.aborted) return;
     if (!response.ok) {
-      showStatus(`Could not analyze ${ticker}`, report.error);
+      showStatus(report.choices?.length ? "Which company did you mean?" : "Company lookup unavailable", report.error);
+      const choices = document.querySelector("#company-choices");
+      for (const company of report.choices ?? []) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ticker-chip";
+        button.textContent = `${company.name} (${company.ticker})`;
+        button.addEventListener("click", () => {
+          elements.input.value = company.ticker;
+          elements.form.requestSubmit();
+        });
+        choices.append(button);
+      }
       return;
     }
     renderLive(report);
   } catch {
     if (!search.signal.aborted) {
-      showStatus("Live lookup unavailable", "Open Hype Checker through its local server to search real stocks, or choose a demo below.");
+      const message = window.location.protocol === "file:"
+        ? "Open the hosted website to search real stocks, or choose a demo below."
+        : "The lookup service could not be reached. Try again shortly, or choose a demo below.";
+      showStatus("Live lookup unavailable", message);
     }
   }
 });
